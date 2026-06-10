@@ -1,0 +1,10 @@
+# Archivos de build y ejecutables
+build/
+*.o
+*.a
+frankenfs
+
+# Caché y archivos temporales
+.cache/
+.directory
+.vscode/
