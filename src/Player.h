@@ -1,5 +1,8 @@
 #pragma once
+#include <glad/glad.h> // <--- ESTO ES LO QUE FALTA
 #include <glm/glm.hpp>
+#include "Renderer.h"
+#include "TileMap.h"
 
 class Renderer;
 class TileMap;
@@ -11,7 +14,7 @@ public:
     static constexpr float TAMANIO_TILE  = 16.0f;
 
     // Posición en unidades de tile
-    Player(float tileX, float tileY);
+    Player(float tileX, float tileY, GLuint textureID);
 
     void mover(glm::vec2 direccion, float dt);
     void update(float dt, const TileMap& mapa);
@@ -25,6 +28,8 @@ private:
     glm::vec2 m_pos;          // posición actual en píxeles
     glm::vec2 m_posAnterior;  // posición del frame anterior (interpolación)
     glm::vec2 m_velocidad;
+
+    GLuint m_textureID;
 
     // Animación
     int   m_frameAnim    = 0;

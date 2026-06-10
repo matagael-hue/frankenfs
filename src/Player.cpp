@@ -3,31 +3,37 @@
 #include "TileMap.h"
 #include <glm/glm.hpp>
 #include <cmath>
-
-Player::Player(float tileX, float tileY)
+#include <iostream>
+Player::Player(float tileX, float tileY, GLuint textureID)
     : m_pos(tileX * TAMANIO_TILE, tileY * TAMANIO_TILE)
     , m_posAnterior(m_pos)
     , m_velocidad(0.0f)
+    , m_textureID(textureID)
 {}
 
 // ─────────────────────────────────────────────────────────────
 void Player::mover(glm::vec2 direccion, float dt) {
-    // Normalizar para que la diagonal no sea más rápida
-    float len = glm::length(direccion);
-    if (len > 0.001f) {
-        direccion /= len;
-        m_velocidad = direccion * VELOCIDAD;
-
-        // Determinar dirección visual
-        if (std::abs(direccion.x) > std::abs(direccion.y))
-            m_direccionFace = (direccion.x > 0) ? 3 : 2;
-        else
-            m_direccionFace = (direccion.y > 0) ? 0 : 1;
-    } else {
+    // 1. Si NO hay movimiento, no cambiamos la dirección visual (mantenemos la última)
+    if (glm::length(direccion) < 0.1f) {
         m_velocidad = glm::vec2(0.0f);
+        return; // Salimos sin cambiar m_direccionFace
     }
-}
 
+    // 2. Si HAY movimiento, normalizamos y calculamos la dirección
+    direccion = glm::normalize(direccion);
+    m_velocidad = direccion * VELOCIDAD;
+
+    // 3. Mapeo estricto a las 4 filas de tu PNG
+    // Asumimos: 0=Frente(S), 1=Atras(W), 2=Izquierda(A), 3=Derecha(D)
+    if (std::abs(direccion.x) > std::abs(direccion.y)) {
+        m_direccionFace = (direccion.x > 0) ? 3 : 2; // Derecha : Izquierda
+    } else {
+        m_direccionFace = (direccion.y > 0) ? 0 : 1; // Abajo : Arriba
+    }
+    
+    std::cout << "DEBUG: Direccion=(" << direccion.x << "," << direccion.y 
+              << ") -> Fila Spritesheet: " << m_direccionFace << std::endl;
+}
 // ─────────────────────────────────────────────────────────────
 void Player::update(float dt, const TileMap& mapa) {
     m_posAnterior = m_pos;
@@ -65,7 +71,7 @@ void Player::update(float dt, const TileMap& mapa) {
         m_timerAnim += dt;
         if (m_timerAnim > 0.15f) {
             m_timerAnim = 0.0f;
-            m_frameAnim = (m_frameAnim + 1) % 4;
+            m_frameAnim = (m_frameAnim + 1) % 3;
         }
     } else {
         m_frameAnim = 0;
@@ -74,22 +80,26 @@ void Player::update(float dt, const TileMap& mapa) {
 
 // ─────────────────────────────────────────────────────────────
 void Player::render(Renderer& renderer, float alpha) const {
-    // Interpolación de posición para movimiento suave
     glm::vec2 posRender = m_posAnterior + (m_pos - m_posAnterior) * alpha;
 
-    // Dibujar cuadrado de color cian como placeholder
-    // (reemplazar con dibujarSprite() cuando haya spritesheet)
-    renderer.dibujarRect(posRender.x + 1, posRender.y + 1,
-                         TAMANIO_TILE - 2, TAMANIO_TILE - 2,
-                         {0.0f, 1.0f, 0.8f, 1.0f}); // #00FFCC
+    float anchoFrame = 1.0f / 3.0f; // 0.333f
+    float altoFrame  = 1.0f / 4.0f; // 0.25f
+    float p = 0.005f; // Margen de seguridad
 
-    // Indicador de dirección (pequeño píxel)
-    glm::vec2 offsets[] = {{4, 0}, {4, 10}, {0, 4}, {10, 4}};
-    glm::vec2 off = offsets[m_direccionFace];
-    renderer.dibujarRect(posRender.x + off.x, posRender.y + off.y,
-                         4, 4, {1.0f, 1.0f, 1.0f, 0.8f});
+    // Columnas (esto funcionaba bien)
+    float u0 = (m_frameAnim * anchoFrame) + p;
+    float u1 = (u0 + anchoFrame) - (p * 2.0f);
+
+    // --- CORRECCIÓN FINAL DE FILAS ---
+    // Si la Opción A estaba al revés, esta fórmula lo corregirá:
+    // Empezamos desde el tope (1.0) y restamos la fila.
+    float v0 = 1.0f - (m_direccionFace * altoFrame) - p;
+    float v1 = v0 - altoFrame + (p * 2.0f);
+
+    renderer.dibujarSprite(m_textureID, posRender.x, posRender.y, 
+                           24.0f, 32.0f, 
+                           u0, v0, u1, v1, 0.0f, {1,1,1,1});
 }
-
 // ─────────────────────────────────────────────────────────────
 glm::ivec2 Player::getTile() const {
     return glm::ivec2(

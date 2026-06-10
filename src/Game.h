@@ -3,7 +3,7 @@
 #include <GLFW/glfw3.h>
 #include <memory>
 #include <string>
-
+#include <iostream>
 // Forward declarations
 class Renderer;
 class TileMap;
@@ -51,14 +51,15 @@ public:
 private:
     void procesarInputMovimiento(float dt);
     void renderHUD();
+    // En la sección private de la clase Game:
+GLuint playerTexture;
+    GLuint loadTexture(const char* path); 
 
-    // ── Ventana ───────────────────────────────────────────────
-    GLFWwindow* m_ventana  = nullptr;
-    int m_anchoVentana     = 0;
-    int m_altoVentana      = 0;
+    GLFWwindow* m_ventana = nullptr;
+    int m_anchoVentana = 0;
+    int m_altoVentana = 0;
 
-    // ── Estado ────────────────────────────────────────────────
-    EstadoJuego m_estado   = EstadoJuego::EXPLORACION;
+    EstadoJuego m_estado = EstadoJuego::EXPLORACION;
     int  m_sectorActual    = 0;
     int  m_xp              = 0;
     int  m_hp              = 10;
@@ -66,10 +67,9 @@ private:
     bool m_terminalVisible = false;
 
     // ── Subsistemas (ownership con unique_ptr) ────────────────
-    std::unique_ptr<Renderer>      m_renderer;
+   std::unique_ptr<Renderer>      m_renderer;
     std::unique_ptr<TileMap>       m_tilemap;
     std::unique_ptr<Player>        m_player;
-    //std::unique_ptr<EntityManager> m_entityManager;
     std::unique_ptr<Terminal>      m_terminal;
     std::unique_ptr<DialogSystem>  m_dialogSystem;
 };

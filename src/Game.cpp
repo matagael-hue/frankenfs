@@ -5,6 +5,30 @@
 #include "Terminal.h"
 #include "DialogSystem.h"
 #include <iostream>
+#include "../external/stb/stb_image.h"
+
+GLuint Game::loadTexture(const char* path) {
+    GLuint textureID;
+    glGenTextures(1, &textureID);
+    int width, height, nrChannels;
+    
+    // Invertir el eje Y para OpenGL
+    stbi_set_flip_vertically_on_load(true); 
+    unsigned char *data = stbi_load(path, &width, &height, &nrChannels, 0);
+    
+    if (data) {
+        GLenum format = (nrChannels == 4) ? GL_RGBA : GL_RGB;
+        glBindTexture(GL_TEXTURE_2D, textureID);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, format, GL_UNSIGNED_BYTE, data);
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        stbi_image_free(data);
+    }
+    return textureID;
+}
 
 // ─────────────────────────────────────────────────────────────
 Game::Game(GLFWwindow* ventana, int anchoVentana, int altoVentana)
@@ -18,6 +42,12 @@ Game::~Game() = default;
 // ─────────────────────────────────────────────────────────────
 bool Game::init() {
     std::cout << "[Game] Inicializando subsistemas...\n";
+
+    playerTexture = loadTexture("assets/penguin-gray.png");
+    if (playerTexture == 0) {
+        std::cerr << "[Game] ERROR: No se pudo cargar la textura del jugador\n";
+        return false;
+    }
 
     // Renderer (FBO + shaders + postproceso CRT)
     m_renderer = std::make_unique<Renderer>(m_anchoVentana, m_altoVentana);
@@ -34,7 +64,7 @@ bool Game::init() {
     }
 
     // Jugador (empieza en tile 2,2)
-    m_player = std::make_unique<Player>(2.0f, 2.0f);
+    m_player = std::make_unique<Player>(2.0f, 2.0f, playerTexture);
 
     // Terminal (panel inferior)
     m_terminal = std::make_unique<Terminal>();
@@ -184,6 +214,19 @@ void Game::onKey(int key, int scancode, int action, int mods) {
         m_dialogSystem->avanzar();
         if (m_dialogSystem->terminado()) setEstado(EstadoJuego::EXPLORACION);
         return;
+    }
+    if (m_estado == EstadoJuego::EXPLORACION) {
+        if (action == GLFW_PRESS || action == GLFW_RELEASE) {
+            glm::vec2 dir(0.0f);
+            
+            // Verificamos el estado actual de las teclas
+            if (glfwGetKey(m_ventana, GLFW_KEY_W) == GLFW_PRESS) dir.y -= 1.0f;
+            if (glfwGetKey(m_ventana, GLFW_KEY_S) == GLFW_PRESS) dir.y += 1.0f;
+            if (glfwGetKey(m_ventana, GLFW_KEY_A) == GLFW_PRESS) dir.x -= 1.0f;
+            if (glfwGetKey(m_ventana, GLFW_KEY_D) == GLFW_PRESS) dir.x += 1.0f;
+            
+            m_player->mover(dir, 0.0f);
+        }
     }
 }
 
