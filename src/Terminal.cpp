@@ -1,6 +1,7 @@
 #include "Terminal.h"
 #include "Renderer.h"
 #include "Game.h"
+#include "TileMap.h"
 #include <sstream>
 #include <algorithm>
 #include <iostream>
@@ -214,10 +215,29 @@ void Terminal::registrarComandos() {
     };
 
     // ── chmod ─────────────────────────────────────────────────
-    m_comandos["chmod"] = [this](const std::vector<std::string>& args, Game&) {
+    m_comandos["chmod"] = [this](const std::vector<std::string>& args, Game& juego) {
         if (args.size() < 2) { print("chmod: uso: chmod <permisos> <archivo>", Color::ERROR); return; }
         print("chmod " + args[0] + " " + args[1] + ": permisos actualizados.", Color::EXITO);
-        if (args[0] == "777") print("Puerta desbloqueada!", Color::SISTEMA);
+        if (args[0] == "777") {
+            print("Permisos 777 aplicados. Buscando puertas...", Color::SISTEMA);
+            auto* tm = juego.getTileMap();
+            if (tm) {
+                bool abierta = false;
+                for (int f = 0; f < 21; f++)
+                    for (int col = 0; col < 42; col++)
+                        if (tm->esPuerta(col, f)) {
+                            tm->abrirPuerta(col, f);
+                            abierta = true;
+                        }
+                if (abierta) {
+                    print("PUERTA DESBLOQUEADA! Acceso concedido.", Color::EXITO);
+                    juego.ganarXP(20);
+                    print("+20 XP ganados.", Color::SISTEMA);
+                } else {
+                    print("No hay puertas bloqueadas en este sector.", Color::PISTA);
+                }
+            }
+        }
     };
 
     // ── grep ──────────────────────────────────────────────────

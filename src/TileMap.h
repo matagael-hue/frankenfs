@@ -29,6 +29,10 @@ public:
     TileMap();
 
     bool cargarSector(int sector);
+
+    // Puertas: abrirPuerta(col,fila) convierte PUERTA en PISO
+    void abrirPuerta(int col, int fila);
+    bool esPuerta(int col, int fila) const;
     void update(float dt);
     void render(Renderer& renderer) const;
 

@@ -1,6 +1,7 @@
 #include "TileMap.h"
 #include "Renderer.h"
 #include <cmath>
+#include <iostream>
 
 // ─── Mapa del sector 0 (/boot) ────────────────────────────────
 // Codificado como enteros para legibilidad en código
@@ -48,6 +49,20 @@ bool TileMap::cargarSector(int sector) {
 }
 
 // ─────────────────────────────────────────────────────────────
+void TileMap::abrirPuerta(int col, int fila) {
+    if (col < 0 || col >= MAPA_COLS || fila < 0 || fila >= MAPA_FILAS) return;
+    if (m_grid[fila][col] == TipoTile::PUERTA) {
+        m_grid[fila][col] = TipoTile::PISO;
+        std::cout << "[TileMap] Puerta abierta en (" << col << "," << fila << ")\n";
+    }
+}
+
+bool TileMap::esPuerta(int col, int fila) const {
+    if (col < 0 || col >= MAPA_COLS || fila < 0 || fila >= MAPA_FILAS) return false;
+    return m_grid[fila][col] == TipoTile::PUERTA;
+}
+
+// ─────────────────────────────────────────────────────────────
 void TileMap::update(float dt) {
     m_tiempoAnim += dt;
 }
@@ -59,7 +74,7 @@ bool TileMap::esSolido(float px, float py) const {
     if (col < 0 || col >= MAPA_COLS || fila < 0 || fila >= MAPA_FILAS)
         return true; // fuera de mapa = sólido
     auto t = m_grid[fila][col];
-    return (t == TipoTile::PARED || t == TipoTile::VACIO);
+    return (t == TipoTile::PARED || t == TipoTile::VACIO || t == TipoTile::PUERTA);
 }
 
 // ─────────────────────────────────────────────────────────────

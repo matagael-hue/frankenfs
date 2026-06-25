@@ -14,10 +14,11 @@ class DialogSystem;
 
 // ─── Estados del juego ────────────────────────────────────────
 enum class EstadoJuego {
+    INTRO,         // pantalla de inicio animada
     EXPLORACION,   // el jugador se mueve libremente
     TERMINAL,      // el jugador está escribiendo en la terminal
-    DIALOGO,       // se muestra un diálogo de NPC
-    RITMO,         // puzzle de ritmo/pánico activo
+    DIALOGO,       // se muestra un dialogo de NPC
+    RITMO,         // puzzle de ritmo/panico activo
     PAUSA,
     GAME_OVER
 };
@@ -48,10 +49,15 @@ public:
     int         getSectorActual() const { return m_sectorActual; }
     void        cambiarSector(int nuevoSector);
     void        matarEntidad(const std::string& id);
+    void        recibirDano(int cantidad);
+    bool        abrirPuerta(const std::string& cmd);
+    TileMap*    getTileMap() { return m_tilemap.get(); }
+    void        ganarXP(int cantidad);
 
 private:
     void procesarInputMovimiento(float dt);
     void renderHUD();
+    void renderIntro();
     // En la sección private de la clase Game:
 GLuint playerTexture;
     GLuint loadTexture(const char* path); 
@@ -65,7 +71,21 @@ GLuint playerTexture;
     int  m_xp              = 0;
     int  m_hp              = 10;
     int  m_hpMax           = 10;
-    bool m_terminalVisible = false;
+    bool  m_terminalVisible = false;
+
+    // ── Daño ──────────────────────────────────────────────────
+    float m_cooldownDano   = 0.0f;  // segundos invulnerable tras recibir dano
+    bool  m_invulnerable   = false;
+    float m_timerParpadeo  = 0.0f;
+    bool  m_parpadeoVisible= true;
+
+    // ── Puertas ───────────────────────────────────────────────
+    bool  m_puerta0Abierta = false; // puerta del sector /boot
+
+    // ── Intro ─────────────────────────────────────────────────
+    float m_timerIntro     = 0.0f;
+    int   m_faseIntro      = 0;     // 0=logo 1=titulo 2=subtitulo 3=instruccion
+    float m_alphaIntro     = 0.0f;
 
     // ── Subsistemas (ownership con unique_ptr) ────────────────
     std::unique_ptr<Renderer>      m_renderer;

@@ -4,17 +4,14 @@
 #include <string>
 #include <unordered_map>
 #include <map>
-
-// FreeType
 #include <ft2build.h>
 #include FT_FREETYPE_H
 
-// Datos de un glifo renderizado
 struct Glifo {
-    GLuint  textura;   // textura OpenGL del glifo
-    glm::ivec2 tamano; // ancho x alto en pixels
-    glm::ivec2 origen; // offset desde baseline
-    int     avance;    // cuanto avanzar en X
+    GLuint     textura;
+    glm::ivec2 tamano;
+    glm::ivec2 origen;
+    int        avance;
 };
 
 // ─────────────────────────────────────────────────────────────
@@ -67,9 +64,14 @@ public:
     // ── Texturas ──────────────────────────────────────────────
     GLuint cargarTextura(const std::string& ruta);
 
-    // ── Accesores ─────────────────────────────────────────────
+// ── Accesores ─────────────────────────────────────────────
     float getTiempo() const { return m_tiempo; }
     void  avanzarTiempo(float dt) { m_tiempo += dt; }
+
+    // ── Camara ────────────────────────────────────────────────
+    void      setCamara(float cx, float cy);
+    glm::vec2 getCamara() const;
+    glm::vec2 mundoAPantalla(float wx, float wy) const;
 
 private:
     // Compilación y linkado de shaders
@@ -102,9 +104,10 @@ private:
     GLuint m_vboSprite      = 0;
 
     // ── Recursos ──────────────────────────────────────────────
-    std::map<unsigned char, Glifo> m_glifos;   // cache de glifos FreeType
+    std::map<unsigned char, Glifo> m_glifos;
     std::unordered_map<std::string, GLuint> m_texturaCache;
 
-    float m_tiempo = 0.0f;
-    bool  m_enFBO  = false;
+    float     m_tiempo  = 0.0f;
+    bool      m_enFBO   = false;
+    glm::vec2 m_camara  = {0.0f, 0.0f};
 };

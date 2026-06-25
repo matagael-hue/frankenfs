@@ -158,7 +158,12 @@ uniform sampler2D uFuente;
 uniform vec3      uColor;
 
 void main() {
-    float alpha = texture(uFuente, vUV).r;
+    vec4 texColor = texture(uFuente, vUV);
+    // texColor.r rescata la forma si el fondo es negro opaco.
+    // texColor.a rescata la forma si el fondo es transparente.
+    // Al multiplicarlos, funciona para ambos casos de exportación.
+    float alpha = texColor.r * texColor.a; 
+    
     if (alpha < 0.1) discard;
     FragColor = vec4(uColor, alpha);
 }
@@ -279,6 +284,7 @@ bool Renderer::initSpriteVAO() {
 // Fuente bitmap 8×8 generada proceduralmente (ASCII 32-126)
 // En un juego real cargarías una imagen PNG con la fuente
 bool Renderer::initFontTexture() {
+    // Usar FreeType para renderizar fuente TTF real
     FT_Library ft;
     if (FT_Init_FreeType(&ft)) {
         std::cerr << "[Renderer] ERROR: No se pudo inicializar FreeType\n";
@@ -293,7 +299,7 @@ bool Renderer::initFontTexture() {
     };
     for (int i = 0; rutas[i]; i++) {
         if (FT_New_Face(ft, rutas[i], 0, &face) == 0) {
-            std::cout << "[Renderer] Fuente: " << rutas[i] << "\n";
+            std::cout << "[Renderer] Fuente TTF: " << rutas[i] << "\n";
             break;
         }
     }
@@ -373,10 +379,15 @@ void Renderer::dibujarSprite(GLuint textura,
                               float px, float py, float ancho, float alto,
                               float u0, float v0, float u1, float v1,
                               float rotacion, glm::vec4 tinte) {
-    // Proyeccion dual segun contexto FBO/ventana
-    glm::mat4 proj = m_enFBO
-        ? glm::ortho(0.0f, (float)RES_W,         (float)RES_H,         0.0f)
-        : glm::ortho(0.0f, (float)m_anchoVentana, (float)m_altoVentana, 0.0f);
+    // Proyeccion con camara: cuando estamos en FBO aplicamos offset de camara
+    glm::mat4 proj;
+    if (m_enFBO) {
+        // Camara: desplazar el mundo por el offset
+        proj = glm::ortho(m_camara.x, m_camara.x + RES_W,
+                          m_camara.y + RES_H, m_camara.y);
+    } else {
+        proj = glm::ortho(0.0f, (float)m_anchoVentana, (float)m_altoVentana, 0.0f);
+    }
 
     // Modelo: traslación + rotación + escala
     glm::mat4 model = glm::mat4(1.0f);
@@ -433,9 +444,9 @@ void Renderer::dibujarRect(float px, float py, float ancho, float alto,
 // ════════════════════════════════════════════════════════════
 void Renderer::dibujarTexto(const std::string& texto, float px, float py,
                              float escala, glm::vec3 color) {
-    // Proyeccion dual: FBO=320x240, ventana=1280x960
     glm::mat4 proj = m_enFBO
-        ? glm::ortho(0.0f, (float)RES_W,         (float)RES_H,         0.0f)
+        ? glm::ortho(m_camara.x, m_camara.x + RES_W,
+                     m_camara.y + RES_H, m_camara.y)
         : glm::ortho(0.0f, (float)m_anchoVentana, (float)m_altoVentana, 0.0f);
 
     glUseProgram(m_shaderTexto);
@@ -443,14 +454,13 @@ void Renderer::dibujarTexto(const std::string& texto, float px, float py,
                        1, GL_FALSE, glm::value_ptr(proj));
     glUniform3fv(glGetUniformLocation(m_shaderTexto, "uColor"),
                  1, glm::value_ptr(color));
+    glUniform1i(glGetUniformLocation(m_shaderTexto, "uFuente"), 0);
 
     glActiveTexture(GL_TEXTURE0);
-    glUniform1i(glGetUniformLocation(m_shaderTexto, "uFuente"), 0);
     glBindVertexArray(m_vaoSprite);
     glBindBuffer(GL_ARRAY_BUFFER, m_vboSprite);
 
     float startX = px;
-    // Altura de linea = 16px * escala (tamano de la fuente)
     float lineH  = 16.0f * escala;
 
     for (unsigned char ch : texto) {
@@ -466,9 +476,8 @@ void Renderer::dibujarTexto(const std::string& texto, float px, float py,
             continue;
         }
 
-        // Posicion del glifo con offset de baseline
         float xpos = px + g.origen.x * escala;
-        float ypos = py - g.origen.y * escala;  // origen Y es desde baseline hacia arriba
+        float ypos = py - g.origen.y * escala;
         float w    = g.tamano.x * escala;
         float h    = g.tamano.y * escala;
 
@@ -480,11 +489,9 @@ void Renderer::dibujarTexto(const std::string& texto, float px, float py,
             xpos+w, ypos+h,   1.0f, 1.0f,
             xpos+w, ypos,     1.0f, 0.0f,
         };
-
         glBindTexture(GL_TEXTURE_2D, g.textura);
         glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(verts), verts);
         glDrawArrays(GL_TRIANGLES, 0, 6);
-
         px += g.avance * escala;
     }
     glBindVertexArray(0);
@@ -566,6 +573,34 @@ GLuint Renderer::compilarShader(const char* vertSrc, const char* fragSrc) {
 // ════════════════════════════════════════════════════════════
 //  LIMPIEZA
 // ════════════════════════════════════════════════════════════
+// ════════════════════════════════════════════════════════════
+//  CAMARA
+// ════════════════════════════════════════════════════════════
+void Renderer::setCamara(float cx, float cy) {
+    // Centrar la camara en el punto dado, con limites del mapa
+    // El FBO es 320x240, la vista muestra esa resolucion
+    // Offset = posicion del jugador - centro del FBO
+    m_camara.x = cx - RES_W * 0.5f;
+    m_camara.y = cy - RES_H * 0.5f;
+
+    // Limitar a los bordes del mapa (42 tiles * 16px = 672, 21 tiles * 16px = 336)
+    constexpr float MAPA_W = 42 * 16.0f;
+    constexpr float MAPA_H = 21 * 16.0f;
+    if (m_camara.x < 0) m_camara.x = 0;
+    if (m_camara.y < 0) m_camara.y = 0;
+    if (m_camara.x > MAPA_W - RES_W) m_camara.x = MAPA_W - RES_W;
+    if (m_camara.y > MAPA_H - RES_H) m_camara.y = MAPA_H - RES_H;
+}
+
+glm::vec2 Renderer::mundoAPantalla(float wx, float wy) const {
+    // Escala del FBO a ventana
+    float escX = (float)m_anchoVentana / RES_W;
+    float escY = (float)m_altoVentana  / RES_H;
+    return {(wx - m_camara.x) * escX, (wy - m_camara.y) * escY};
+}
+glm::vec2 Renderer::getCamara() const {
+    return m_camara;
+}
 void Renderer::shutdown() {
     for (auto& [ch, g] : m_glifos) glDeleteTextures(1, &g.textura);
     m_glifos.clear();
