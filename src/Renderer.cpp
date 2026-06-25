@@ -1,5 +1,7 @@
 #include "Renderer.h"
 #include <stb_image.h>
+#include <ft2build.h>
+#include FT_FREETYPE_H
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <iostream>
@@ -277,28 +279,56 @@ bool Renderer::initSpriteVAO() {
 // Fuente bitmap 8×8 generada proceduralmente (ASCII 32-126)
 // En un juego real cargarías una imagen PNG con la fuente
 bool Renderer::initFontTexture() {
-    // Generamos una textura muy simple de 128×8 con el alfabeto ASCII
-    // Cada carácter ocupa 8×8 píxeles (16 columnas × 6 filas = 96 chars)
-    // Para este esqueleto usamos un patrón de ruido como placeholder
-    constexpr int FONT_W = 128;
-    constexpr int FONT_H = 48;
-    std::vector<unsigned char> datos(FONT_W * FONT_H, 0);
-
-    // Patrón simple: marcar píxeles para que el texto sea visible
-    // (En producción reemplaza esto con una fuente PNG real)
-    for (int y = 0; y < FONT_H; y++)
-        for (int x = 0; x < FONT_W; x++)
-            datos[y * FONT_W + x] = ((x + y) % 3 == 0) ? 255 : 30;
-
-    glGenTextures(1, &m_fontTextura);
-    glBindTexture(GL_TEXTURE_2D, m_fontTextura);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RED, FONT_W, FONT_H, 0,
-                 GL_RED, GL_UNSIGNED_BYTE, datos.data());
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glBindTexture(GL_TEXTURE_2D, 0);
-
-    std::cout << "[Renderer] Fuente bitmap cargada (placeholder)\n";
+    FT_Library ft;
+    if (FT_Init_FreeType(&ft)) {
+        std::cerr << "[Renderer] ERROR: No se pudo inicializar FreeType\n";
+        return false;
+    }
+    FT_Face face = nullptr;
+    const char* rutas[] = {
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf",
+        nullptr
+    };
+    for (int i = 0; rutas[i]; i++) {
+        if (FT_New_Face(ft, rutas[i], 0, &face) == 0) {
+            std::cout << "[Renderer] Fuente: " << rutas[i] << "\n";
+            break;
+        }
+    }
+    if (!face) {
+        std::cerr << "[Renderer] ERROR: No se encontro fuente TTF\n";
+        FT_Done_FreeType(ft);
+        return false;
+    }
+    FT_Set_Pixel_Sizes(face, 0, 16);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    for (unsigned char ch = 32; ch < 127; ch++) {
+        if (FT_Load_Char(face, ch, FT_LOAD_RENDER)) continue;
+        GLuint tex;
+        glGenTextures(1, &tex);
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RED,
+                     face->glyph->bitmap.width,
+                     face->glyph->bitmap.rows,
+                     0, GL_RED, GL_UNSIGNED_BYTE,
+                     face->glyph->bitmap.buffer);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        Glifo g;
+        g.textura = tex;
+        g.tamano  = {(int)face->glyph->bitmap.width, (int)face->glyph->bitmap.rows};
+        g.origen  = {face->glyph->bitmap_left, face->glyph->bitmap_top};
+        g.avance  = (int)(face->glyph->advance.x >> 6);
+        m_glifos[ch] = g;
+    }
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    FT_Done_Face(face);
+    FT_Done_FreeType(ft);
+    std::cout << "[Renderer] FreeType: " << m_glifos.size() << " glifos cargados\n";
     return true;
 }
 
@@ -311,9 +341,11 @@ void Renderer::iniciarEscena() {
     glViewport(0, 0, RES_W, RES_H);
     glClearColor(0.047f, 0.055f, 0.067f, 1.0f); // #0c0e11
     glClear(GL_COLOR_BUFFER_BIT);
+    m_enFBO = true;
 }
 
 void Renderer::presentar() {
+    m_enFBO = false;
     // Volver al framebuffer de la ventana
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, m_anchoVentana, m_altoVentana);
@@ -341,8 +373,10 @@ void Renderer::dibujarSprite(GLuint textura,
                               float px, float py, float ancho, float alto,
                               float u0, float v0, float u1, float v1,
                               float rotacion, glm::vec4 tinte) {
-    // Proyección ortográfica para la resolución retro
-    glm::mat4 proj = glm::ortho(0.0f, (float)RES_W, (float)RES_H, 0.0f);
+    // Proyeccion dual segun contexto FBO/ventana
+    glm::mat4 proj = m_enFBO
+        ? glm::ortho(0.0f, (float)RES_W,         (float)RES_H,         0.0f)
+        : glm::ortho(0.0f, (float)m_anchoVentana, (float)m_altoVentana, 0.0f);
 
     // Modelo: traslación + rotación + escala
     glm::mat4 model = glm::mat4(1.0f);
@@ -399,51 +433,59 @@ void Renderer::dibujarRect(float px, float py, float ancho, float alto,
 // ════════════════════════════════════════════════════════════
 void Renderer::dibujarTexto(const std::string& texto, float px, float py,
                              float escala, glm::vec3 color) {
-    // Proyección en espacio de ventana (no del FBO) para HUD
-    glm::mat4 proj = glm::ortho(0.0f, (float)m_anchoVentana,
-                                (float)m_altoVentana, 0.0f);
+    // Proyeccion dual: FBO=320x240, ventana=1280x960
+    glm::mat4 proj = m_enFBO
+        ? glm::ortho(0.0f, (float)RES_W,         (float)RES_H,         0.0f)
+        : glm::ortho(0.0f, (float)m_anchoVentana, (float)m_altoVentana, 0.0f);
 
     glUseProgram(m_shaderTexto);
-    glUniformMatrix4fv(glGetUniformLocation(m_shaderTexto, "uProjection"), 1, GL_FALSE, glm::value_ptr(proj));
-    glUniform3fv(glGetUniformLocation(m_shaderTexto, "uColor"), 1, glm::value_ptr(color));
+    glUniformMatrix4fv(glGetUniformLocation(m_shaderTexto, "uProjection"),
+                       1, GL_FALSE, glm::value_ptr(proj));
+    glUniform3fv(glGetUniformLocation(m_shaderTexto, "uColor"),
+                 1, glm::value_ptr(color));
 
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, m_fontTextura);
     glUniform1i(glGetUniformLocation(m_shaderTexto, "uFuente"), 0);
-
     glBindVertexArray(m_vaoSprite);
     glBindBuffer(GL_ARRAY_BUFFER, m_vboSprite);
 
-    constexpr int CHAR_W = 8;
-    constexpr int CHAR_H = 8;
-    constexpr int COLS_FUENTE = 16; // 16 caracteres por fila en la textura
+    float startX = px;
+    // Altura de linea = 16px * escala (tamano de la fuente)
+    float lineH  = 16.0f * escala;
 
-    float cursorX = px;
-    for (char c : texto) {
-        if (c == '\n') { cursorX = px; py += CHAR_H * escala; continue; }
-        int idx = (unsigned char)c - 32;
-        if (idx < 0) idx = 0;
-        int col = idx % COLS_FUENTE;
-        int row = idx / COLS_FUENTE;
-        float u0 = col  / (float)COLS_FUENTE;
-        float v0 = row  / 6.0f;  // 6 filas en la fuente
-        float u1 = u0 + 1.0f / COLS_FUENTE;
-        float v1 = v0 + 1.0f / 6.0f;
+    for (unsigned char ch : texto) {
+        if (ch == '\n') { px = startX; py += lineH; continue; }
+        if (ch < 32 || ch > 126) { px += 8.0f * escala; continue; }
 
-        float w = CHAR_W * escala;
-        float h = CHAR_H * escala;
+        auto it = m_glifos.find(ch);
+        if (it == m_glifos.end()) { px += 8.0f * escala; continue; }
+
+        const Glifo& g = it->second;
+        if (g.tamano.x == 0 || g.tamano.y == 0) {
+            px += g.avance * escala;
+            continue;
+        }
+
+        // Posicion del glifo con offset de baseline
+        float xpos = px + g.origen.x * escala;
+        float ypos = py - g.origen.y * escala;  // origen Y es desde baseline hacia arriba
+        float w    = g.tamano.x * escala;
+        float h    = g.tamano.y * escala;
 
         float verts[] = {
-            cursorX,   py,     u0, v0,
-            cursorX,   py+h,   u0, v1,
-            cursorX+w, py+h,   u1, v1,
-            cursorX,   py,     u0, v0,
-            cursorX+w, py+h,   u1, v1,
-            cursorX+w, py,     u1, v0,
+            xpos,   ypos,     0.0f, 0.0f,
+            xpos,   ypos+h,   0.0f, 1.0f,
+            xpos+w, ypos+h,   1.0f, 1.0f,
+            xpos,   ypos,     0.0f, 0.0f,
+            xpos+w, ypos+h,   1.0f, 1.0f,
+            xpos+w, ypos,     1.0f, 0.0f,
         };
+
+        glBindTexture(GL_TEXTURE_2D, g.textura);
         glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(verts), verts);
         glDrawArrays(GL_TRIANGLES, 0, 6);
-        cursorX += w;
+
+        px += g.avance * escala;
     }
     glBindVertexArray(0);
 }
@@ -525,9 +567,10 @@ GLuint Renderer::compilarShader(const char* vertSrc, const char* fragSrc) {
 //  LIMPIEZA
 // ════════════════════════════════════════════════════════════
 void Renderer::shutdown() {
+    for (auto& [ch, g] : m_glifos) glDeleteTextures(1, &g.textura);
+    m_glifos.clear();
     for (auto& [ruta, id] : m_texturaCache) glDeleteTextures(1, &id);
     m_texturaCache.clear();
-    if (m_fontTextura)      glDeleteTextures(1, &m_fontTextura);
     if (m_fboTextura)       glDeleteTextures(1, &m_fboTextura);
     if (m_fboRenderbuffer)  glDeleteRenderbuffers(1, &m_fboRenderbuffer);
     if (m_fbo)              glDeleteFramebuffers(1, &m_fbo);

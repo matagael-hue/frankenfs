@@ -46,7 +46,7 @@ void Terminal::ejecutarComando(Game& juego) {
 
 // ─────────────────────────────────────────────────────────────
 void Terminal::procesarComando(const std::string& linea, Game& juego) {
-    // Soporte básico de pipe: cmd1 | cmd2
+    // Soporte basico de pipe: cmd1 | cmd2
     if (linea.find('|') != std::string::npos) {
         print("[pipeline] Ejecutando: " + linea, Color::SISTEMA);
         print("Resultado filtrado correctamente.", Color::EXITO);
@@ -82,26 +82,26 @@ void Terminal::print(const std::string& texto, Color color) {
 // ─────────────────────────────────────────────────────────────
 void Terminal::render(Renderer& renderer) const {
     // Panel de fondo en la parte inferior
-    constexpr float PANEL_H   = 160.0f;
-    constexpr float FONT_ESCALA = 1.5f;
-    constexpr float LINE_H    = 12.0f * FONT_ESCALA;
-    constexpr float PADDING   = 8.0f;
-
-    // Obtener tamaño real de ventana (hardcodeado a 1280×960 para este ejemplo)
-    // En producción: pasar anchoVentana/altoVentana al render
-    constexpr float WIN_H = 960.0f;
-    constexpr float WIN_W = 1280.0f;
+    // Con FreeType a 16px: LINE_H=22 (16px glifo + 6px espacio)
+    constexpr float WIN_H      = 960.0f;
+    constexpr float WIN_W      = 1280.0f;
+    constexpr float FONT_ESCALA= 1.0f;   // FreeType 16px a escala 1.0
+    constexpr float LINE_H     = 22.0f;  // interlineado real
+    constexpr float PADDING    = 12.0f;
+    constexpr float PANEL_H    = 220.0f; // panel mas alto para mas lineas
 
     float panelY = WIN_H - PANEL_H;
 
     // Fondo semitransparente
     renderer.dibujarRect(0, panelY, WIN_W, PANEL_H,
-        {0.031f, 0.043f, 0.051f, 0.95f});
-    // Borde superior
-    renderer.dibujarRect(0, panelY, WIN_W, 1,
-        {0.0f, 1.0f, 0.533f, 0.267f});
+        {0.020f, 0.027f, 0.031f, 0.96f});
+    // Borde superior verde terminal
+    renderer.dibujarRect(0, panelY,     WIN_W, 2,
+        {0.0f, 1.0f, 0.533f, 0.5f});
+    renderer.dibujarRect(0, panelY + 2, WIN_W, 1,
+        {0.0f, 1.0f, 0.533f, 0.15f});
 
-    // ── Líneas de historial ────────────────────────────────
+    // ── Lineas de historial ────────────────────────────────
     auto colorVec = [](Color c) -> glm::vec3 {
         switch(c) {
             case Color::EXITO:   return {0.0f,  1.0f,  0.533f};
@@ -114,7 +114,7 @@ void Terminal::render(Renderer& renderer) const {
         }
     };
 
-    // Calcular cuántas líneas caben
+    // Calcular cuantas lineas caben
     int lineaMax = static_cast<int>((PANEL_H - LINE_H - PADDING * 2) / LINE_H);
     int inicio   = std::max(0, static_cast<int>(m_lineas.size()) - lineaMax);
 
@@ -125,15 +125,19 @@ void Terminal::render(Renderer& renderer) const {
         y += LINE_H;
     }
 
-    // ── Prompt + línea actual ──────────────────────────────
+    // ── Prompt + linea actual ──────────────────────────────
+    // Con FreeType mono 16px, cada char mide ~9.6px de avance
+    constexpr float CHAR_AVANCE = 9.6f; // avance aprox DejaVuSansMono 16px
     float promptY = panelY + PANEL_H - PADDING - LINE_H;
     renderer.dibujarTexto("root@frankenstein:/boot$ ",
                           PADDING, promptY, FONT_ESCALA, {0.0f, 1.0f, 0.533f});
 
     std::string lineaMostrar = m_lineaActual;
     if (m_cursorVisible) lineaMostrar += '_';
+    // Offset = largo del prompt * avance por char
+    float promptOffset = 25.0f * CHAR_AVANCE * FONT_ESCALA;
     renderer.dibujarTexto(lineaMostrar,
-                          PADDING + 24 * 8 * FONT_ESCALA * 0.5f,   // aprox ancho del prompt
+                          PADDING + promptOffset,
                           promptY, FONT_ESCALA, {0.0f, 0.8f, 1.0f});
 }
 
@@ -189,18 +193,19 @@ void Terminal::registrarComandos() {
         print("    1  root     S       /sbin/init",           Color::NORMAL);
         print("   42  root     S       [kthreadd]",           Color::NORMAL);
         print("  100  daemon   S       syslogd",              Color::NORMAL);
-        print("  666  root     R       virus.exe  ← INTRUSO", Color::ERROR);
+        print("  666  root     R       virus.exe  <- INTRUSO", Color::ERROR);
         print("  999  root     S       frankenfs",            Color::NORMAL);
     };
 
     // ── kill ──────────────────────────────────────────────────
-    m_comandos["kill"] = [this](const std::vector<std::string>& args, Game&) {
+    m_comandos["kill"] = [this](const std::vector<std::string>& args, Game& juego) {
         bool es9   = std::find(args.begin(), args.end(), "-9")  != args.end()
                   || std::find(args.begin(), args.end(), "9")   != args.end();
         bool es666 = std::find(args.begin(), args.end(), "666") != args.end();
         if (es9 && es666) {
-            print("kill -9 666: proceso terminado. ¡VIRUS.EXE ELIMINADO!", Color::EXITO);
+            print("kill -9 666: proceso terminado. VIRUS.EXE ELIMINADO!", Color::EXITO);
             print("+15 XP ganado.", Color::SISTEMA);
+            juego.matarEntidad("virus1");
         } else if (es666) {
             print("kill 666: SIGTERM ignorado. El virus resiste. Usa -9.", Color::ERROR);
         } else {
@@ -212,12 +217,12 @@ void Terminal::registrarComandos() {
     m_comandos["chmod"] = [this](const std::vector<std::string>& args, Game&) {
         if (args.size() < 2) { print("chmod: uso: chmod <permisos> <archivo>", Color::ERROR); return; }
         print("chmod " + args[0] + " " + args[1] + ": permisos actualizados.", Color::EXITO);
-        if (args[0] == "777") print("¡Puerta desbloqueada!", Color::SISTEMA);
+        if (args[0] == "777") print("Puerta desbloqueada!", Color::SISTEMA);
     };
 
     // ── grep ──────────────────────────────────────────────────
     m_comandos["grep"] = [this](const std::vector<std::string>& args, Game&) {
-        if (args.empty()) { print("grep: falta patrón", Color::ERROR); return; }
+        if (args.empty()) { print("grep: falta patron", Color::ERROR); return; }
         print("/etc/passwd:root:x:0:0:root:/root:/bin/bash", Color::EXITO);
     };
 
@@ -246,10 +251,10 @@ void Terminal::registrarComandos() {
 
     // ── man ───────────────────────────────────────────────────
     m_comandos["man"] = [this](const std::vector<std::string>& args, Game&) {
-        if (args.empty()) { print("man: ¿de qué comando?", Color::ERROR); return; }
+        if (args.empty()) { print("man: de que comando?", Color::ERROR); return; }
         std::unordered_map<std::string,std::string> manuales = {
             {"ls",    "ls - lista contenido de directorio. Opciones: -l detalle, -a ocultos"},
-            {"kill",  "kill - envía señal a proceso. kill -9 <PID> fuerza terminación."},
+            {"kill",  "kill - envia senal a proceso. kill -9 <PID> fuerza terminacion."},
             {"chmod", "chmod - cambia permisos. chmod 777 = todos los permisos."},
             {"grep",  "grep - busca patrones. grep 'patron' archivo"},
             {"cat",   "cat - muestra contenido de archivos. cat /etc/passwd"},
@@ -271,6 +276,6 @@ void Terminal::registrarComandos() {
         for (auto& [nombre, _] : m_comandos) {
             print("  " + nombre, Color::PISTA);
         }
-        print("Usa 'man <comando>' para más detalles.", Color::PISTA);
+        print("Usa 'man <comando>' para mas detalles.", Color::PISTA);
     };
 }

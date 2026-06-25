@@ -3,6 +3,19 @@
 #include <glm/glm.hpp>
 #include <string>
 #include <unordered_map>
+#include <map>
+
+// FreeType
+#include <ft2build.h>
+#include FT_FREETYPE_H
+
+// Datos de un glifo renderizado
+struct Glifo {
+    GLuint  textura;   // textura OpenGL del glifo
+    glm::ivec2 tamano; // ancho x alto en pixels
+    glm::ivec2 origen; // offset desde baseline
+    int     avance;    // cuanto avanzar en X
+};
 
 // ─────────────────────────────────────────────────────────────
 // Renderer
@@ -89,8 +102,9 @@ private:
     GLuint m_vboSprite      = 0;
 
     // ── Recursos ──────────────────────────────────────────────
-    GLuint m_fontTextura    = 0;
+    std::map<unsigned char, Glifo> m_glifos;   // cache de glifos FreeType
     std::unordered_map<std::string, GLuint> m_texturaCache;
 
     float m_tiempo = 0.0f;
+    bool  m_enFBO  = false;
 };

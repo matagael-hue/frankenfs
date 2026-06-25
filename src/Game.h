@@ -8,7 +8,7 @@
 class Renderer;
 class TileMap;
 class Player;
-// class EntityManager;  // TODO: implementar
+class EntityManager;
 class Terminal;
 class DialogSystem;
 
@@ -47,6 +47,7 @@ public:
     void        setEstado(EstadoJuego e);
     int         getSectorActual() const { return m_sectorActual; }
     void        cambiarSector(int nuevoSector);
+    void        matarEntidad(const std::string& id);
 
 private:
     void procesarInputMovimiento(float dt);
@@ -67,9 +68,10 @@ GLuint playerTexture;
     bool m_terminalVisible = false;
 
     // ── Subsistemas (ownership con unique_ptr) ────────────────
-   std::unique_ptr<Renderer>      m_renderer;
+    std::unique_ptr<Renderer>      m_renderer;
     std::unique_ptr<TileMap>       m_tilemap;
     std::unique_ptr<Player>        m_player;
+    std::unique_ptr<EntityManager> m_entityManager;
     std::unique_ptr<Terminal>      m_terminal;
     std::unique_ptr<DialogSystem>  m_dialogSystem;
 };

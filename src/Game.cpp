@@ -4,6 +4,7 @@
 #include "Player.h"
 #include "Terminal.h"
 #include "DialogSystem.h"
+#include "EntityManager.h"
 #include <iostream>
 #include "../external/stb/stb_image.h"
 
@@ -13,7 +14,7 @@ GLuint Game::loadTexture(const char* path) {
     int width, height, nrChannels;
     
     // Invertir el eje Y para OpenGL
-    stbi_set_flip_vertically_on_load(true); 
+    stbi_set_flip_vertically_on_load(false); 
     unsigned char *data = stbi_load(path, &width, &height, &nrChannels, 0);
     
     if (data) {
@@ -66,6 +67,10 @@ bool Game::init() {
     // Jugador (empieza en tile 2,2)
     m_player = std::make_unique<Player>(2.0f, 2.0f, playerTexture);
 
+    // EntityManager (NPCs, enemigos, items)
+    m_entityManager = std::make_unique<EntityManager>();
+    m_entityManager->cargarSector(0);
+
     // Terminal (panel inferior)
     m_terminal = std::make_unique<Terminal>();
     m_terminal->init();
@@ -89,6 +94,11 @@ void Game::update(float dt) {
         case EstadoJuego::EXPLORACION:
             procesarInputMovimiento(dt);
             m_player->update(dt, *m_tilemap);
+            m_entityManager->update(dt, m_player->getPosicion(), *m_dialogSystem);
+            // Daño por contacto con enemigos
+            if (m_entityManager->hayEnemigo(m_player->getPosicion())) {
+                // TODO: sistema de daño con cooldown
+            }
             break;
 
         case EstadoJuego::TERMINAL:
@@ -115,6 +125,7 @@ void Game::render(float alpha) {
     m_renderer->iniciarEscena();
 
     m_tilemap->render(*m_renderer);
+    m_entityManager->render(*m_renderer);
     m_player->render(*m_renderer, alpha);
 
     // 2. Postproceso CRT y presentar en pantalla real
@@ -153,9 +164,14 @@ void Game::setEstado(EstadoJuego e) {
 }
 
 // ─────────────────────────────────────────────────────────────
+void Game::matarEntidad(const std::string& id) {
+    if (m_entityManager) m_entityManager->matarEntidad(id);
+}
+
 void Game::cambiarSector(int nuevoSector) {
     m_sectorActual = nuevoSector;
     m_tilemap->cargarSector(nuevoSector);
+    m_entityManager->cargarSector(nuevoSector);
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -183,6 +199,14 @@ void Game::onResize(int ancho, int alto) {
 // ─────────────────────────────────────────────────────────────
 void Game::onKey(int key, int scancode, int action, int mods) {
     (void)scancode; (void)mods;
+
+    // E: interactuar con NPC cercano
+    if (key == GLFW_KEY_E && action == GLFW_PRESS &&
+        m_estado == EstadoJuego::EXPLORACION) {
+        bool inicio = m_entityManager->interactuar(m_player->getPosicion(), *m_dialogSystem);
+        if (inicio) setEstado(EstadoJuego::DIALOGO);
+        return;
+    }
 
     // TAB: alternar terminal
     if (key == GLFW_KEY_TAB && action == GLFW_PRESS) {

@@ -25,11 +25,11 @@ void Player::mover(glm::vec2 direccion, float dt) {
 
     // 3. Mapeo estricto a las 4 filas de tu PNG
     // Asumimos: 0=Frente(S), 1=Atras(W), 2=Izquierda(A), 3=Derecha(D)
-    if (std::abs(direccion.x) > std::abs(direccion.y)) {
-        m_direccionFace = (direccion.x > 0) ? 3 : 2; // Derecha : Izquierda
-    } else {
-        m_direccionFace = (direccion.y > 0) ? 0 : 1; // Abajo : Arriba
-    }
+if (std::abs(direccion.x) > std::abs(direccion.y)) {
+    m_direccionFace = (direccion.x > 0) ? 1 : 3; // der=fila0, izq=fila1
+} else {
+    m_direccionFace = (direccion.y > 0) ? 2 : 0; // abajo=fila3, arriba=fila2
+}
     
     std::cout << "DEBUG: Direccion=(" << direccion.x << "," << direccion.y 
               << ") -> Fila Spritesheet: " << m_direccionFace << std::endl;
@@ -82,22 +82,23 @@ void Player::update(float dt, const TileMap& mapa) {
 void Player::render(Renderer& renderer, float alpha) const {
     glm::vec2 posRender = m_posAnterior + (m_pos - m_posAnterior) * alpha;
 
-    float anchoFrame = 1.0f / 3.0f; // 0.333f
-    float altoFrame  = 1.0f / 4.0f; // 0.25f
-    float p = 0.005f; // Margen de seguridad
+ float anchoFrame = 1.0f / 3.0f;
+float altoFrame  = 1.0f / 4.0f;
+float p = 0.005f;
 
-    // Columnas (esto funcionaba bien)
-    float u0 = (m_frameAnim * anchoFrame) + p;
-    float u1 = (u0 + anchoFrame) - (p * 2.0f);
+float u0 = (m_frameAnim * anchoFrame) + p;
+float u1 = u0 + anchoFrame - (p * 2.0f);
 
-    // --- CORRECCIÓN FINAL DE FILAS ---
-    // Si la Opción A estaba al revés, esta fórmula lo corregirá:
-    // Empezamos desde el tope (1.0) y restamos la fila.
-    float v0 = 1.0f - (m_direccionFace * altoFrame) - p;
-    float v1 = v0 - altoFrame + (p * 2.0f);
+// Filas de arriba hacia abajo (sin flip)
+float v0 = (m_direccionFace * altoFrame) + p;
+float v1 = v0 + altoFrame - (p * 2.0f);
 
-    renderer.dibujarSprite(m_textureID, posRender.x, posRender.y, 
-                           24.0f, 32.0f, 
+    // El sprite ocupa 2x2 tiles en el FBO (32x32 px) — ajusta segun tu PNG
+    renderer.dibujarSprite(m_textureID,
+                           posRender.x - TAMANIO_TILE * 0.5f,  // centrar en tile
+                           posRender.y - TAMANIO_TILE * 0.5f,
+                           TAMANIO_TILE * 2.0f,                 // 32px ancho
+                           TAMANIO_TILE * 2.0f,                 // 32px alto
                            u0, v0, u1, v1, 0.0f, {1,1,1,1});
 }
 // ─────────────────────────────────────────────────────────────
